@@ -748,9 +748,13 @@ func TestStartTLSOverPipeAndClose(t *testing.T) {
 	term := NewTerminal("tls")
 	term.Conn = client
 	term.startTLSHostname = "localhost"
+	term.MaxTLSVersion = tls.VersionTLS12
 
 	if err := term.StartTLS(false); err != nil {
 		t.Fatalf("StartTLS error: %v", err)
+	}
+	if tlsConn, ok := term.Conn.(*tls.Conn); !ok || tlsConn.ConnectionState().Version != tls.VersionTLS12 {
+		t.Errorf("expected negotiated TLS 1.2 when MaxTLSVersion=TLS12")
 	}
 	if !term.IsSecure() || !term.IsStartTLSCompleted() || term.IsCertVerified() || term.IsHostVerified() {
 		t.Errorf("unexpected TLS state: secure=%v starttls=%v cert=%v host=%v",
@@ -765,5 +769,60 @@ func TestStartTLSOverPipeAndClose(t *testing.T) {
 	}
 	if err := <-serverErr; err != nil {
 		t.Errorf("server TLS handshake error: %v", err)
+	}
+}
+
+func TestUpstreamV070NegotiationUpdates(t *testing.T) {
+	client, server := net.Pipe()
+	defer server.Close()
+
+	term := NewTerminal("v070")
+	term.Conn = client
+	term.LUName = "MYLU01"
+
+	received := make(chan []byte, 16)
+	go func() {
+		buf := make([]byte, 1024)
+		for {
+			n, err := server.Read(buf)
+			if n > 0 {
+				cp := make([]byte, n)
+				copy(cp, buf[:n])
+				received <- cp
+			}
+			if err != nil {
+				close(received)
+				return
+			}
+		}
+	}()
+
+	// 1. PR #318: TERMINAL-TYPE IS includes @LUName when LUName is set
+	term.ProcessNegotiation([]byte{IAC, SB, OptTerminalType, 0x01, IAC, SE})
+	if got := <-received; !bytes.Contains(got, []byte("IBM-DYNAMIC@MYLU01")) {
+		t.Errorf("TERMINAL-TYPE IS = %q, want IBM-DYNAMIC@MYLU01", got)
+	}
+
+	// 2. PR #335: Host sends FUNCTIONS REQUEST with unsupported + supported -> counter-offer REQUEST [RESPONSES]
+	term.ProcessNegotiation([]byte{IAC, SB, OptTN3270E, TN3270E_FUNCTIONS, TN3270E_REQUEST, 0x00, 0x02, IAC, SE})
+	wantCounter := []byte{IAC, SB, OptTN3270E, TN3270E_FUNCTIONS, TN3270E_REQUEST, 0x02, IAC, SE}
+	if got := <-received; !bytes.Equal(got, wantCounter) {
+		t.Errorf("FUNCTIONS REQUEST counter-offer = %x, want %x", got, wantCounter)
+	}
+
+	// 3. PR #335: Host sends FUNCTIONS REQUEST with only supported [RESPONSES] -> reply FUNCTIONS IS [RESPONSES]
+	term.ProcessNegotiation([]byte{IAC, SB, OptTN3270E, TN3270E_FUNCTIONS, TN3270E_REQUEST, 0x02, IAC, SE})
+	wantIS := []byte{IAC, SB, OptTN3270E, TN3270E_FUNCTIONS, TN3270E_IS, 0x02, IAC, SE}
+	if got := <-received; !bytes.Equal(got, wantIS) {
+		t.Errorf("FUNCTIONS REQUEST accept = %x, want %x", got, wantIS)
+	}
+	if !term.TN3270EResponses {
+		t.Error("expected TN3270EResponses=true after accepting RESPONSES")
+	}
+
+	// 4. PR #335: Host sends DEVICE-TYPE REJECT REASON DEVICE-IN-USE (1) -> closes session
+	term.ProcessNegotiation([]byte{IAC, SB, OptTN3270E, TN3270E_DEVICE_TYPE, 0x06, 0x05, 0x01, IAC, SE})
+	if !term.SesLost {
+		t.Error("expected SesLost=true after DEVICE-TYPE REJECT")
 	}
 }

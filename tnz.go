@@ -111,6 +111,7 @@ type Terminal struct {
 	SesLost      bool // True when session/connection is lost
 
 	// TLS state
+	MaxTLSVersion      uint16 // Optional maximum TLS version (e.g., tls.VersionTLS12); 0 uses Go's default
 	Secure_            bool   // Connection is encrypted
 	CertVerified_      bool   // Server certificate was verified
 	HostVerified_      bool   // Server hostname was verified

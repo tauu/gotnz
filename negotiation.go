@@ -352,11 +352,59 @@ func (t *Terminal) processSBTerminalType(payload []byte) {
 	}
 	if payload[0] == 1 { // SEND
 		t.logger().Debug("i<< TERMINAL-TYPE SEND")
-		t.logger().Debug("o>> TERMINAL-TYPE IS", "terminalType", t.TerminalType)
+		termType := t.TerminalType
+		if t.LUName != "" {
+			termType = termType + "@" + t.LUName
+		}
+		t.logger().Debug("o>> TERMINAL-TYPE IS", "terminalType", termType)
 		// Use SendSub for proper IAC escaping
-		subData := append([]byte{OptTerminalType, 0x00}, []byte(t.TerminalType)...)
+		subData := append([]byte{OptTerminalType, 0x00}, []byte(termType)...)
 		t.SendSub(subData)
 	}
+}
+
+func tn3270eRejectReasonName(code byte) string {
+	switch code {
+	case 0:
+		return "CONN-PARTNER"
+	case 1:
+		return "DEVICE-IN-USE"
+	case 2:
+		return "INV-ASSOCIATE"
+	case 3:
+		return "INV-DEVICE-NAME"
+	case 4:
+		return "INV-DEVICE-TYPE"
+	case 5:
+		return "TYPE-NAME-ERROR"
+	case 6:
+		return "UNKNOWN-ERROR"
+	case 7:
+		return "UNSUPPORTED-REQ"
+	default:
+		return fmt.Sprintf("%d", code)
+	}
+}
+
+func tn3270eFunctionNames(funs []byte) []string {
+	var names []string
+	for _, f := range funs {
+		switch f {
+		case 0x00:
+			names = append(names, "BIND-IMAGE")
+		case 0x01:
+			names = append(names, "DATA-STREAM-CTL")
+		case 0x02:
+			names = append(names, "RESPONSES")
+		case 0x03:
+			names = append(names, "SCS-CTL-CODES")
+		case 0x04:
+			names = append(names, "SYSREQ")
+		default:
+			names = append(names, fmt.Sprintf("0x%02x", f))
+		}
+	}
+	return names
 }
 
 // processSBTN3270E handles TN3270E subnegotiation.
@@ -380,6 +428,15 @@ func (t *Terminal) processSBTN3270E(payload []byte) {
 			t.logger().Debug("o>> TN3270E DEVICE-TYPE REQUEST", "terminalType", t.TerminalType)
 		}
 		t.SendSub(subData)
+
+	case subCmd == TN3270E_DEVICE_TYPE && len(payload) >= 3 && payload[1] == 0x06 && payload[2] == 0x05:
+		// DEVICE-TYPE REJECT REASON <code>
+		reason := "unknown"
+		if len(payload) > 3 {
+			reason = tn3270eRejectReasonName(payload[3])
+		}
+		t.logger().Error("i<< TN3270E DEVICE-TYPE REJECT", "reason", reason)
+		t.Shutdown()
 
 	case subCmd == TN3270E_DEVICE_TYPE && len(payload) >= 2 && payload[1] == TN3270E_IS:
 		dtData := payload[2:]
@@ -421,23 +478,40 @@ func (t *Terminal) processSBTN3270E(payload []byte) {
 
 	case subCmd == TN3270E_FUNCTIONS && len(payload) >= 2 && payload[1] == TN3270E_IS:
 		functions := payload[2:]
-		var funNames []string
 		for _, f := range functions {
-			switch f {
-			case 0x00:
-				funNames = append(funNames, "BIND-IMAGE")
-			case 0x01:
-				funNames = append(funNames, "DATA-STREAM-CTL")
-			case 0x02:
-				funNames = append(funNames, "RESPONSES")
+			if f == 0x02 {
 				t.TN3270EResponses = true
-			case 0x03:
-				funNames = append(funNames, "SCS-CTL-CODES")
-			case 0x04:
-				funNames = append(funNames, "SYSREQ")
 			}
 		}
-		t.logger().Debug("i<< TN3270E FUNCTIONS IS", "functions", funNames)
+		t.logger().Debug("i<< TN3270E FUNCTIONS IS", "functions", tn3270eFunctionNames(functions))
+
+	case subCmd == TN3270E_FUNCTIONS && len(payload) >= 2 && payload[1] == TN3270E_REQUEST:
+		// RFC 2355: host-initiated FUNCTIONS REQUEST
+		requested := payload[2:]
+		t.logger().Debug("i<< TN3270E FUNCTIONS REQUEST", "functions", tn3270eFunctionNames(requested))
+		var common []byte
+		allSupported := true
+		seenResponses := false
+		for _, f := range requested {
+			if f == 0x02 { // RESPONSES
+				if !seenResponses {
+					common = append(common, f)
+					seenResponses = true
+				}
+			} else {
+				allSupported = false
+			}
+		}
+		if allSupported {
+			t.TN3270EResponses = seenResponses
+			subData := append([]byte{OptTN3270E, TN3270E_FUNCTIONS, TN3270E_IS}, common...)
+			t.logger().Debug("o>> TN3270E FUNCTIONS IS", "functions", tn3270eFunctionNames(common))
+			t.SendSub(subData)
+		} else {
+			subData := append([]byte{OptTN3270E, TN3270E_FUNCTIONS, TN3270E_REQUEST}, common...)
+			t.logger().Debug("o>> TN3270E FUNCTIONS REQUEST", "functions", tn3270eFunctionNames(common))
+			t.SendSub(subData)
+		}
 
 	default:
 		t.logger().Warn("unhandled TN3270E SB", "subcmd", fmt.Sprintf("0x%02x", subCmd), "payload", fmt.Sprintf("%x", payload))

@@ -43,6 +43,7 @@ func (t *Terminal) Connect(host string, port int, secure bool, verifyCert bool) 
 	if secure {
 		config := &tls.Config{
 			MinVersion:         tls.VersionTLS12,
+			MaxVersion:         t.MaxTLSVersion,
 			ServerName:         host,
 			InsecureSkipVerify: !verifyCert, // #nosec G402 -- caller-controlled via verifyCert parameter
 		}
@@ -237,6 +238,7 @@ func (t *Terminal) StartTLS(verifyCert bool) error {
 
 	config := &tls.Config{
 		MinVersion:         tls.VersionTLS12,
+		MaxVersion:         t.MaxTLSVersion,
 		ServerName:         hostname,
 		InsecureSkipVerify: !verifyCert, // #nosec G402 -- caller-controlled via verifyCert parameter
 	}
