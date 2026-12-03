@@ -1,0 +1,10 @@
+github.com/tauu/gotnz
+
+This product includes software ported from and derived from IBM tnz
+(https://github.com/IBM/tnz), licensed under the Apache License, Version 2.0.
+
+Copyright 2021, 2025 IBM Inc. All Rights Reserved.
+Copyright 2026 Georg Wechslberger
+
+The Go implementation in this repository is a modified port of the original
+Python implementation from IBM tnz.
