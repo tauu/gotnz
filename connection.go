@@ -114,11 +114,12 @@ func (t *Terminal) processIncoming(data []byte) {
 		b := data[i]
 
 		if b == IAC {
-			if i+1 >= len(data) {
+			rem := data[i:]
+			if len(rem) < 2 {
 				// Fragment, save for next read
 				return
 			}
-			cmd := data[i+1]
+			cmd := rem[1]
 
 			switch {
 			case cmd == IAC:

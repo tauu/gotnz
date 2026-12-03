@@ -463,7 +463,7 @@ func clampUint16(v int) uint16 {
 
 // appendUint16 appends a big-endian uint16 to a byte slice.
 func appendUint16(b []byte, v uint16) []byte {
-	return append(b, byte(v>>8), byte(v))
+	return binary.BigEndian.AppendUint16(b, v)
 }
 
 // Ensure fmt is used (for future error formatting)

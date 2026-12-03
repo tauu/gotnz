@@ -20,29 +20,34 @@
 package tnz
 
 import (
+	"encoding/binary"
 	"fmt"
 )
 
 // Bit6 translates 6-bit control characters to printable characters.
 func Bit6(controlInt int) byte {
-	controlInt &= 0x3f // x3f - zero bits 0,1
-	cc11 := controlInt | 192 // input with bits 0,1 = 11
+	controlInt &= 0x3f // x3f - zero bits 0,1 (always in 0..63)
+	if controlInt < 0 || controlInt > 0x3f {
+		return 0
+	}
+	b := byte(controlInt)
+	cc11 := b | 192 // input with bits 0,1 = 11
 
-	if controlInt == 48 {
-		return byte(cc11) // 11 0000 -> xF0
+	if b == 48 {
+		return cc11 // 11 0000 -> xF0
 	}
 
-	cc01 := controlInt | 64 // input with bits 0,1 = 01
+	cc01 := b | 64 // input with bits 0,1 = 01
 
-	if controlInt == 33 {
-		return byte(cc01) // 10 0001 -> x61
+	if b == 33 {
+		return cc01 // 10 0001 -> x61
 	}
 
-	if (controlInt&0x0f) > 0 && (controlInt&0x0f) < 10 {
-		return byte(cc11) // aa aaaa -> 11aa aaaa
+	if (b&0x0f) > 0 && (b&0x0f) < 10 {
+		return cc11 // aa aaaa -> 11aa aaaa
 	}
 
-	return byte(cc01) // aa aaaa -> 01aa aaaa
+	return cc01 // aa aaaa -> 01aa aaaa
 }
 
 // Address returns an integer buffer address for the input encoded byte string address.
@@ -75,12 +80,8 @@ func (t *Terminal) Address(addressBytes []byte) (int, error) {
 
 // AddressBytes returns an encoded byte string for the input integer buffer address.
 func (t *Terminal) AddressBytes(address int) []byte {
-	value := address
 	if !t.Addr16Bit && t.BufferSize <= 4095 {
-		high6Bits := address / 64
-		low6Bits := address % 64
-		value = int(Bit6(low6Bits)) + 256*int(Bit6(high6Bits))
+		return []byte{Bit6(address / 64), Bit6(address % 64)}
 	}
-
-	return []byte{byte(value >> 8), byte(value & 0xff)}
+	return binary.BigEndian.AppendUint16(nil, clampUint16(address))
 }
