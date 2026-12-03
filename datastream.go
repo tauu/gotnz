@@ -431,6 +431,8 @@ func (t *Terminal) GenerateReadBuffer(aid byte) []byte {
 	addrBytes := t.AddressBytes(t.CurAdd)
 	buf.Write(addrBytes)
 
+	selectorPenNoData := aid == 0x7E && t.ReadState == ReadStateRetryEnter
+
 	// Read Modified algorithm: Scan for fields with MDT bit set.
 	for i := 0; i < t.BufferSize; i++ {
 		fa := t.PlaneFA[i]
@@ -438,6 +440,10 @@ func (t *Terminal) GenerateReadBuffer(aid byte) []byte {
 			// Found a modified field (MDT bit set at bit 0).
 			buf.WriteByte(0x11) // Set Buffer Address (SBA)
 			buf.Write(t.AddressBytes((i + 1) % t.BufferSize))
+
+			if selectorPenNoData {
+				continue
+			}
 
 			// Write field data: starting from (i+1) until the next field attribute or buffer end.
 			for j := 1; j < t.BufferSize; j++ {

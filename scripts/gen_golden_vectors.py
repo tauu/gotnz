@@ -343,6 +343,36 @@ def generate(Tnz, bit6, tnz_version):
         ],
     })
 
+    # Selector pen scenarios (PR #297):
+    #   0: unprotected detectable selection field "?ITEM1" (0x04)
+    #  10: protected detectable attention field " ATTN" (0x24)
+    #  20: protected detectable ENTER attention field "&GO" (0x24)
+    #  30: protected end field (0x20)
+    pen_screen = (
+        bytes([0xF5, 0xC3])
+        + bytes([0x11]) + t0.address_bytes(0) + bytes([0x1D, 0x04]) + ebc("?ITEM1")
+        + bytes([0x11]) + t0.address_bytes(10) + bytes([0x1D, 0x24]) + ebc(" ATTN")
+        + bytes([0x11]) + t0.address_bytes(20) + bytes([0x1D, 0x24]) + ebc("&GO")
+        + bytes([0x11]) + t0.address_bytes(30) + bytes([0x1D, 0x20])
+    )
+    edit_scenarios.append({
+        "name": "selector_pen_select_toggle_and_attention",
+        "setup_payload": pen_screen,
+        "ops": [
+            ["selector_pen", 2],   # '?' -> '>', MDT on, no AID
+            ["selector_pen", 12],  # ' ' attention -> sends 0x7E with modified field
+        ],
+    })
+    edit_scenarios.append({
+        "name": "selector_pen_deselect_and_ampersand_enter",
+        "setup_payload": pen_screen,
+        "ops": [
+            ["selector_pen", 2],   # '?' -> '>'
+            ["selector_pen", 2],   # '>' -> '?', MDT off
+            ["selector_pen", 22],  # '&' attention -> sends 0x7D (ENTER)
+        ],
+    })
+
     for sc in edit_scenarios:
         t, sent = make_tnz(Tnz)
         setup_bytes = sc.get("setup_payload", base_screen)
@@ -383,6 +413,8 @@ def generate(Tnz, bit6, tnz_version):
                 t.paste_data(op[1])
             elif cmd == "set_cursor":
                 t.set_cursor_address(op[1])
+            elif cmd == "selector_pen":
+                t.selector_pen(op[1])
             elif cmd == "enter":
                 t.enter(op[1])
             else:

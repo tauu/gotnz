@@ -287,28 +287,60 @@ func (t *Terminal) CharAddrs() []CharAddrRange {
 // SelectorPen simulates a selector-pen (light-pen) action at the given address.
 // Toggles the MDT (modified data tag) of the field if it is detectable,
 // then sends an AID.
+// SelectorPen activates a light-pen / selector-pen action at the given buffer address.
+// Ported from IBM tnz's selector_pen() (PR #297).
+//
+// For selection fields (designator '?' or '>'), it toggles the designator in place,
+// updates MDT (on for '?' -> '>', off for '>' -> '?'), preserves CurAdd, and does not send an AID.
+// For attention fields (designator ' ', '\x00', or '&'), it moves CurAdd to address and sends
+// ENTER (0x7D) for '&' or Selector Pen AID (0x7E) for ' ' / '\x00'.
 func (t *Terminal) SelectorPen(address int) error {
 	if err := t.CheckAddress(address); err != nil {
 		return err
 	}
 
 	faddr, fattr := t.Field(address)
-	if faddr == -1 {
+	if faddr == -1 || faddr == address || !IsDetectableAttr(fattr) {
 		return nil
 	}
 
-	if !IsDetectableAttr(fattr) {
-		return nil // Not a detectable field
+	saddr := (faddr + 1) % t.BufferSize
+	var designator rune
+	if t.PlaneDC[saddr] == 0 {
+		designator = 0
+	} else {
+		designator = t.activeCodePage().DecodeByte(t.PlaneDC[saddr])
 	}
 
-	// Toggle MDT
-	t.PlaneFA[faddr] = Bit6(int(fattr ^ 1))
+	switch designator {
+	case '?', '>':
+		// Selection field: toggle '?' <-> '>' without sending an AID.
+		newDesignator := '>'
+		if designator == '>' {
+			newDesignator = '?'
+		}
+		if b, ok := t.activeCodePage().EncodeRune(newDesignator); ok {
+			t.PlaneDC[saddr] = b
+			if designator == '>' {
+				t.PlaneFA[faddr] = Bit6(int(fattr &^ 1)) // turn off MDT
+			} else {
+				t.PlaneFA[faddr] = Bit6(int(fattr | 1)) // turn on MDT
+			}
+		}
+		return nil
 
-	// Move cursor to the detectable field
-	t.CurAdd = (faddr + 1) % t.BufferSize
+	case ' ', 0, '&':
+		// Attention field: move cursor to address and send ENTER ('&') or Selector Pen AID.
+		aid := byte(0x7E)
+		if designator == '&' {
+			aid = 0x7D
+		}
+		t.CurAdd = address
+		return t.KeyAid(aid)
 
-	// Send the selector-pen AID
-	return t.KeyAid(0x7E) // Selector Pen AID
+	default:
+		return nil
+	}
 }
 
 // ── Screen Rendering with Colors ─────────────────────────────────────

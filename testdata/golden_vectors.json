@@ -751,6 +751,48 @@
       "sent_hex": [
         "7d40c1115d7cc1c2e7c4c5"
       ]
+    },
+    {
+      "name": "selector_pen_select_toggle_and_attention",
+      "setup_payload_hex": "f5c31140401d046fc9e3c5d4f111404a1d2440c1e3e3d51140d41d2450c7d611405e1d20",
+      "ops": [
+        [
+          "selector_pen",
+          2
+        ],
+        [
+          "selector_pen",
+          12
+        ]
+      ],
+      "curadd": 12,
+      "scrstr": " >ITEM1     ATTN     &GO                                                                              ",
+      "sent_hex": [
+        "7e404c1140c1"
+      ]
+    },
+    {
+      "name": "selector_pen_deselect_and_ampersand_enter",
+      "setup_payload_hex": "f5c31140401d046fc9e3c5d4f111404a1d2440c1e3e3d51140d41d2450c7d611405e1d20",
+      "ops": [
+        [
+          "selector_pen",
+          2
+        ],
+        [
+          "selector_pen",
+          2
+        ],
+        [
+          "selector_pen",
+          22
+        ]
+      ],
+      "curadd": 22,
+      "scrstr": " ?ITEM1     ATTN     &GO                                                                              ",
+      "sent_hex": [
+        "7d40d6"
+      ]
     }
   ],
   "wsf": [

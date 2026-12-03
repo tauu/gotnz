@@ -33,6 +33,7 @@ func (t *Terminal) KeyAid(aid byte) error {
 	// Lock the keyboard after sending an AID (host needs to restore it)
 	t.KeyboardLocked = true
 	t.SystemLockWait = true
+	t.ReadState = ReadStateRetryEnter
 
 	// Use Send3270Data which handles TN3270E headers
 	data := t.GenerateReadBuffer(aid)

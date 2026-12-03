@@ -664,7 +664,8 @@ func TestFieldValidationSelectorPenAndEncodingHelpers(t *testing.T) {
 		t.Errorf("NextData(0, 20) = (%d, %d), want start=1 end>1", start, end)
 	}
 
-	// SelectorPen on non-detectable field is a no-op; on detectable field sends AID 0x7E
+	// SelectorPen on non-detectable field is a no-op; on '?' selection field toggles '?' -> '>' without AID;
+	// on ' ' attention field sends AID 0x7E
 	if err := term.SelectorPen(1); err != nil {
 		t.Errorf("SelectorPen(non-detectable) error: %v", err)
 	}
@@ -672,10 +673,13 @@ func TestFieldValidationSelectorPenAndEncodingHelpers(t *testing.T) {
 		t.Errorf("expected no AID for non-detectable field, got %d", len(sent))
 	}
 	if err := term.SelectorPen(13); err != nil {
-		t.Errorf("SelectorPen(detectable) error: %v", err)
+		t.Errorf("SelectorPen(selection '?') error: %v", err)
 	}
-	if len(sent) != 1 || sent[0][0] != 0x7E {
-		t.Errorf("expected SelectorPen AID 0x7E, got %x", sent)
+	if len(sent) != 0 {
+		t.Errorf("expected no AID for '?' selection field, got %x", sent)
+	}
+	if got := CP037.DecodeByte(term.PlaneDC[13]); got != '>' {
+		t.Errorf("expected designator '>' after toggle, got %q", got)
 	}
 
 	// All 3270 colors & highlights

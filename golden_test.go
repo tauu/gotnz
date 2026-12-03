@@ -234,6 +234,10 @@ func TestGoldenEditing(t *testing.T) {
 					term.PasteData(op[1].(string))
 				case "set_cursor":
 					term.CurAdd = int(op[1].(float64))
+				case "selector_pen":
+					if err := term.SelectorPen(int(op[1].(float64))); err != nil {
+						t.Fatalf("SelectorPen error: %v", err)
+					}
 				case "enter":
 					if err := term.Enter(op[1].(string)); err != nil {
 						t.Fatalf("Enter error: %v", err)
